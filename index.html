@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>マインドダンプ・バブル</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="MindDump">
+<meta name="theme-color" content="#0f1220">
+<link rel="apple-touch-icon" href="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'><rect width='180' height='180' fill='%230f1220'/><circle cx='60' cy='80' r='32' fill='%23ff6b88'/><circle cx='120' cy='70' r='26' fill='%236aa8ff'/><circle cx='95' cy='130' r='30' fill='%2371d39a'/></svg>">
+<style>
+  *, *::before, *::after { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0;
+    width: 100%; height: 100%;
+    overflow: hidden;
+    background: radial-gradient(120% 80% at 30% 10%, #1a1f3a 0%, #0f1220 60%, #07080f 100%);
+    color: #eef1ff;
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Yu Gothic", system-ui, sans-serif;
+    -webkit-user-select: none;
+    user-select: none;
+    touch-action: none;
+    overscroll-behavior: none;
+  }
+  #app {
+    position: fixed; inset: 0;
+    display: flex; flex-direction: column;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+
+  /* ─── Top bar ─── */
+  .topbar {
+    padding: 10px 12px 8px;
+    background: linear-gradient(180deg, rgba(15,18,32,0.95), rgba(15,18,32,0.55));
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    z-index: 5;
+  }
+  .input-row {
+    display: flex; gap: 6px; align-items: center;
+  }
+  .input-row input[type="text"] {
+    flex: 1; min-width: 0;
+    padding: 11px 13px;
+    font-size: 16px;
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 12px;
+    background: rgba(255,255,255,0.06);
+    color: #fff;
+    outline: none;
+  }
+  .input-row input[type="text"]::placeholder { color: rgba(255,255,255,0.4); }
+  .add-btn {
+    padding: 11px 16px;
+    font-size: 15px; font-weight: 600;
+    border: none; border-radius: 12px;
+    background: #eef1ff; color: #0f1220;
+    cursor: pointer;
+  }
+  .add-btn:active { transform: scale(0.96); }
+
+  .cat-row {
+    display: flex; gap: 6px; margin-top: 8px;
+  }
+  .cat {
+    flex: 1;
+    padding: 8px 0;
+    font-size: 13px; font-weight: 600;
+    border-radius: 10px;
+    border: 1.5px solid transparent;
+    background: rgba(255,255,255,0.05);
+    color: rgba(255,255,255,0.65);
+    cursor: pointer;
+    text-align: center;
+    transition: all 0.15s;
+  }
+  .cat[data-cat="moya"].active { background: rgba(255,107,136,0.18); border-color: #ff6b88; color: #ffb0c0; }
+  .cat[data-cat="waku"].active { background: rgba(106,168,255,0.18); border-color: #6aa8ff; color: #b0cfff; }
+  .cat[data-cat="yaru"].active { background: rgba(113,211,154,0.18); border-color: #71d39a; color: #b0e6c8; }
+
+  .action-row {
+    display: flex; gap: 6px; margin-top: 8px;
+  }
+  .action {
+    flex: 1;
+    padding: 9px 0;
+    font-size: 13px; font-weight: 600;
+    border: 1px solid rgba(255,255,255,0.15);
+    border-radius: 10px;
+    background: rgba(255,255,255,0.04);
+    color: #eef1ff;
+    cursor: pointer;
+  }
+  .action.primary.active {
+    background: #eef1ff; color: #0f1220; border-color: #eef1ff;
+  }
+  .action:active { transform: scale(0.97); }
+
+  /* ─── Canvas stage ─── */
+  #stage {
+    flex: 1; position: relative; overflow: hidden;
+  }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+
+  .empty-hint {
+    position: absolute; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    color: rgba(255,255,255,0.3);
+    font-size: 14px;
+    pointer-events: none;
+  }
+
+  /* ─── Modal ─── */
+  .modal-bg {
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,0.6);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    display: none;
+    align-items: center; justify-content: center;
+    padding: 20px;
+    z-index: 100;
+  }
+  .modal-bg.show { display: flex; }
+  .modal {
+    background: #181c30;
+    border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 16px;
+    width: 100%; max-width: 480px;
+    max-height: 80vh;
+    display: flex; flex-direction: column;
+    overflow: hidden;
+  }
+  .modal-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 16px;
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+  }
+  .modal-head h2 { margin: 0; font-size: 15px; font-weight: 600; }
+  .close-x {
+    width: 30px; height: 30px;
+    background: rgba(255,255,255,0.08);
+    border: none; border-radius: 8px;
+    color: #fff; font-size: 16px;
+    cursor: pointer;
+  }
+  .modal-body {
+    padding: 14px 16px;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .modal-body pre {
+    margin: 0;
+    white-space: pre-wrap;
+    word-break: break-word;
+    font-family: -apple-system, "Hiragino Sans", system-ui, monospace;
+    font-size: 13px; line-height: 1.7;
+    color: rgba(255,255,255,0.85);
+  }
+  .modal-foot {
+    padding: 12px 16px;
+    border-top: 1px solid rgba(255,255,255,0.08);
+    display: flex; gap: 8px;
+  }
+  .modal-foot button {
+    flex: 1;
+    padding: 12px;
+    font-size: 14px; font-weight: 600;
+    border-radius: 10px;
+    border: none;
+    cursor: pointer;
+  }
+  .copy-btn { background: #eef1ff; color: #0f1220; }
+  .clear-btn { background: rgba(255,107,136,0.2); color: #ffb0c0; border: 1px solid rgba(255,107,136,0.4); }
+
+  .toast {
+    position: fixed;
+    left: 50%; bottom: 90px;
+    transform: translateX(-50%) translateY(20px);
+    background: rgba(255,255,255,0.95);
+    color: #0f1220;
+    padding: 10px 18px;
+    border-radius: 999px;
+    font-size: 13px; font-weight: 600;
+    opacity: 0;
+    transition: opacity 0.25s, transform 0.25s;
+    pointer-events: none;
+    z-index: 200;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="topbar">
+    <div class="input-row">
+      <input id="txt" type="text" placeholder="頭の中のひとことを入れる" maxlength="60" autocomplete="off">
+      <button class="add-btn" id="addBtn">追加</button>
+    </div>
+    <div class="cat-row">
+      <button class="cat active" data-cat="moya">もやもや</button>
+      <button class="cat" data-cat="waku">ワクワク</button>
+      <button class="cat" data-cat="yaru">やること</button>
+    </div>
+    <div class="action-row">
+      <button class="action primary" id="sortBtn">仕分けモード</button>
+      <button class="action" id="exportBtn">テキスト出力</button>
+    </div>
+  </div>
+  <div id="stage">
+    <canvas id="cv"></canvas>
+    <div class="empty-hint" id="hint">入力して「追加」で<br>バブルが浮かびます</div>
+  </div>
+</div>
+
+<div class="modal-bg" id="modal">
+  <div class="modal">
+    <div class="modal-head">
+      <h2>テキスト出力</h2>
+      <button class="close-x" id="closeModal">×</button>
+    </div>
+    <div class="modal-body"><pre id="output"></pre></div>
+    <div class="modal-foot">
+      <button class="clear-btn" id="clearAll">全部消す</button>
+      <button class="copy-btn" id="copyBtn">コピー</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast">コピーしました</div>
+
+<script>
+(() => {
+  const STORAGE_KEY = 'mind-dump-bubbles-v1';
+  const CATS = {
+    moya: { label: 'もやもや', color: '#ff6b88', glow: 'rgba(255,107,136,0.35)' },
+    waku: { label: 'ワクワク', color: '#6aa8ff', glow: 'rgba(106,168,255,0.35)' },
+    yaru: { label: 'やること', color: '#71d39a', glow: 'rgba(113,211,154,0.35)' }
+  };
+
+  const cv = document.getElementById('cv');
+  const ctx = cv.getContext('2d');
+  const stage = document.getElementById('stage');
+  const hint = document.getElementById('hint');
+  const txtInput = document.getElementById('txt');
+  const addBtn = document.getElementById('addBtn');
+  const sortBtn = document.getElementById('sortBtn');
+  const exportBtn = document.getElementById('exportBtn');
+  const modal = document.getElementById('modal');
+  const output = document.getElementById('output');
+  const closeModal = document.getElementById('closeModal');
+  const copyBtn = document.getElementById('copyBtn');
+  const clearAllBtn = document.getElementById('clearAll');
+  const toast = document.getElementById('toast');
+  const catBtns = document.querySelectorAll('.cat');
+
+  let W = 0, H = 0, DPR = 1;
+  let bubbles = [];
+  let currentCat = 'moya';
+  let sortMode = false;
+  let drag = null; // {bubble, offX, offY}
+
+  // ── sizing ──
+  function resize() {
+    const r = stage.getBoundingClientRect();
+    W = r.width; H = r.height;
+    DPR = window.devicePixelRatio || 1;
+    cv.width = W * DPR;
+    cv.height = H * DPR;
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    // keep bubbles in view after rotation
+    for (const b of bubbles) {
+      b.x = Math.min(Math.max(b.x, b.r), W - b.r);
+      b.y = Math.min(Math.max(b.y, b.r), H - b.r);
+    }
+  }
+
+  // ── persistence ──
+  function save() {
+    const data = bubbles.map(b => ({
+      id: b.id, text: b.text, cat: b.cat,
+      // store normalized 0-1 positions so rotation/resize works
+      nx: b.x / W, ny: b.y / H,
+      r: b.r,
+      sorted: b.sorted || false
+    }));
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); } catch(e) {}
+  }
+  function load() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return;
+      const data = JSON.parse(raw);
+      bubbles = data.map(d => makeBubble(d.text, d.cat, {
+        id: d.id,
+        x: (d.nx ?? 0.5) * W,
+        y: (d.ny ?? 0.5) * H,
+        r: d.r,
+        sorted: d.sorted
+      }));
+    } catch(e) {}
+  }
+
+  // ── bubble factory ──
+  function radiusFor(text) {
+    const n = [...text].length;
+    // length 1 → ~32, length 60 → ~70
+    const minR = 32, maxR = 72;
+    return Math.min(maxR, minR + n * 1.5);
+  }
+  function makeBubble(text, cat, opts = {}) {
+    const r = opts.r ?? radiusFor(text);
+    return {
+      id: opts.id ?? (Date.now().toString(36) + Math.random().toString(36).slice(2,7)),
+      text, cat, r,
+      x: opts.x ?? (r + Math.random() * Math.max(1, W - r*2)),
+      y: opts.y ?? (r + Math.random() * Math.max(1, H - r*2)),
+      vx: (Math.random() - 0.5) * 0.4,
+      vy: (Math.random() - 0.5) * 0.4,
+      sorted: opts.sorted ?? false
+    };
+  }
+
+  function addBubble() {
+    const t = txtInput.value.trim();
+    if (!t) return;
+    bubbles.push(makeBubble(t, currentCat));
+    txtInput.value = '';
+    txtInput.blur();
+    updateHint();
+    save();
+  }
+
+  function updateHint() {
+    hint.style.display = bubbles.length ? 'none' : 'flex';
+  }
+
+  // ── physics ──
+  function step() {
+    if (!sortMode) {
+      for (const b of bubbles) {
+        if (drag && drag.bubble === b) continue;
+        b.x += b.vx;
+        b.y += b.vy;
+        // gentle drift wobble
+        b.vx += (Math.random() - 0.5) * 0.015;
+        b.vy += (Math.random() - 0.5) * 0.015;
+        // friction
+        b.vx *= 0.995;
+        b.vy *= 0.995;
+        // cap speed
+        const sp = Math.hypot(b.vx, b.vy);
+        const cap = 0.7;
+        if (sp > cap) { b.vx = b.vx/sp*cap; b.vy = b.vy/sp*cap; }
+        // walls
+        if (b.x < b.r) { b.x = b.r; b.vx = Math.abs(b.vx) * 0.6; }
+        if (b.x > W - b.r) { b.x = W - b.r; b.vx = -Math.abs(b.vx) * 0.6; }
+        if (b.y < b.r) { b.y = b.r; b.vy = Math.abs(b.vy) * 0.6; }
+        if (b.y > H - b.r) { b.y = H - b.r; b.vy = -Math.abs(b.vy) * 0.6; }
+      }
+      // pairwise soft repulsion
+      for (let i = 0; i < bubbles.length; i++) {
+        for (let j = i+1; j < bubbles.length; j++) {
+          const a = bubbles[i], c = bubbles[j];
+          const dx = c.x - a.x, dy = c.y - a.y;
+          const dist = Math.hypot(dx, dy) || 0.001;
+          const minDist = a.r + c.r;
+          if (dist < minDist) {
+            const overlap = (minDist - dist) / 2;
+            const nx = dx / dist, ny = dy / dist;
+            if (!(drag && drag.bubble === a)) { a.x -= nx * overlap; a.y -= ny * overlap; }
+            if (!(drag && drag.bubble === c)) { c.x += nx * overlap; c.y += ny * overlap; }
+            // bounce velocity
+            const push = 0.12;
+            a.vx -= nx * push; a.vy -= ny * push;
+            c.vx += nx * push; c.vy += ny * push;
+          }
+        }
+      }
+    }
+    draw();
+    requestAnimationFrame(step);
+  }
+
+  // ── draw ──
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+    if (sortMode) drawAxes();
+    for (const b of bubbles) drawBubble(b);
+  }
+
+  function drawAxes() {
+    ctx.save();
+    // grid quadrant tint
+    ctx.fillStyle = 'rgba(255,255,255,0.015)';
+    ctx.fillRect(0, 0, W/2, H/2);
+    ctx.fillRect(W/2, H/2, W/2, H/2);
+
+    ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.moveTo(W/2, 0); ctx.lineTo(W/2, H);
+    ctx.moveTo(0, H/2); ctx.lineTo(W, H/2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.fillStyle = 'rgba(255,255,255,0.55)';
+    ctx.font = '11px -apple-system, "Hiragino Sans", sans-serif';
+    ctx.textAlign = 'center';
+    // vertical axis labels (top = controllable, bottom = not)
+    ctx.fillText('コントロールできる', W/2, 16);
+    ctx.fillText('コントロールできない', W/2, H - 8);
+    // horizontal axis labels (left = later, right = now) — rotate for left/right
+    ctx.save();
+    ctx.translate(12, H/2);
+    ctx.rotate(-Math.PI/2);
+    ctx.fillText('後でいい', 0, 0);
+    ctx.restore();
+    ctx.save();
+    ctx.translate(W - 12, H/2);
+    ctx.rotate(-Math.PI/2);
+    ctx.fillText('すぐやる', 0, 0);
+    ctx.restore();
+    ctx.restore();
+  }
+
+  function drawBubble(b) {
+    const c = CATS[b.cat] || CATS.moya;
+    // glow
+    const grad = ctx.createRadialGradient(b.x, b.y, b.r * 0.2, b.x, b.y, b.r);
+    grad.addColorStop(0, c.color + 'cc');
+    grad.addColorStop(0.7, c.color + '66');
+    grad.addColorStop(1, c.color + '11');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+    ctx.fill();
+    // outline
+    ctx.strokeStyle = c.color;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    // highlight
+    ctx.beginPath();
+    ctx.fillStyle = 'rgba(255,255,255,0.25)';
+    ctx.arc(b.x - b.r*0.35, b.y - b.r*0.4, b.r*0.18, 0, Math.PI*2);
+    ctx.fill();
+
+    // text
+    ctx.fillStyle = '#fff';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const fs = Math.max(11, Math.min(16, b.r * 0.32));
+    ctx.font = `600 ${fs}px -apple-system, "Hiragino Sans", sans-serif`;
+    wrapText(b.text, b.x, b.y, b.r * 1.6, fs * 1.15);
+  }
+
+  function wrapText(text, cx, cy, maxWidth, lineH) {
+    const chars = [...text];
+    const lines = [];
+    let line = '';
+    for (const ch of chars) {
+      const test = line + ch;
+      if (ctx.measureText(test).width > maxWidth && line) {
+        lines.push(line);
+        line = ch;
+      } else {
+        line = test;
+      }
+    }
+    if (line) lines.push(line);
+    const maxLines = 3;
+    const shown = lines.slice(0, maxLines);
+    if (lines.length > maxLines) shown[maxLines-1] = shown[maxLines-1].slice(0, -1) + '…';
+    const startY = cy - (shown.length - 1) * lineH / 2;
+    shown.forEach((ln, i) => ctx.fillText(ln, cx, startY + i * lineH));
+  }
+
+  // ── touch / mouse ──
+  function getPoint(e) {
+    const r = cv.getBoundingClientRect();
+    const t = e.touches ? e.touches[0] : e;
+    return { x: t.clientX - r.left, y: t.clientY - r.top };
+  }
+  function hitTest(p) {
+    // top-most: iterate reverse
+    for (let i = bubbles.length - 1; i >= 0; i--) {
+      const b = bubbles[i];
+      if (Math.hypot(p.x - b.x, p.y - b.y) <= b.r) return b;
+    }
+    return null;
+  }
+  function onStart(e) {
+    if (!sortMode) return; // only drag in sort mode
+    const p = getPoint(e);
+    const b = hitTest(p);
+    if (b) {
+      drag = { bubble: b, offX: p.x - b.x, offY: p.y - b.y };
+      // raise to front
+      bubbles = bubbles.filter(x => x !== b);
+      bubbles.push(b);
+      e.preventDefault();
+    }
+  }
+  function onMove(e) {
+    if (!drag) return;
+    const p = getPoint(e);
+    drag.bubble.x = Math.min(Math.max(p.x - drag.offX, drag.bubble.r), W - drag.bubble.r);
+    drag.bubble.y = Math.min(Math.max(p.y - drag.offY, drag.bubble.r), H - drag.bubble.r);
+    drag.bubble.sorted = true;
+    e.preventDefault();
+  }
+  function onEnd() {
+    if (drag) { save(); drag = null; }
+  }
+  cv.addEventListener('touchstart', onStart, { passive: false });
+  cv.addEventListener('touchmove', onMove, { passive: false });
+  cv.addEventListener('touchend', onEnd);
+  cv.addEventListener('touchcancel', onEnd);
+  cv.addEventListener('mousedown', onStart);
+  cv.addEventListener('mousemove', e => { if (drag) onMove(e); });
+  window.addEventListener('mouseup', onEnd);
+
+  // ── UI handlers ──
+  catBtns.forEach(btn => btn.addEventListener('click', () => {
+    catBtns.forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    currentCat = btn.dataset.cat;
+  }));
+  addBtn.addEventListener('click', addBubble);
+  txtInput.addEventListener('keydown', e => { if (e.key === 'Enter') addBubble(); });
+
+  sortBtn.addEventListener('click', () => {
+    sortMode = !sortMode;
+    sortBtn.classList.toggle('active', sortMode);
+    sortBtn.textContent = sortMode ? '自由モードに戻す' : '仕分けモード';
+  });
+
+  exportBtn.addEventListener('click', () => {
+    output.textContent = buildText();
+    modal.classList.add('show');
+  });
+  closeModal.addEventListener('click', () => modal.classList.remove('show'));
+  modal.addEventListener('click', e => { if (e.target === modal) modal.classList.remove('show'); });
+
+  function buildText() {
+    const groups = { moya: [], waku: [], yaru: [] };
+    for (const b of bubbles) (groups[b.cat] || groups.moya).push(b.text);
+    const out = [];
+    for (const key of ['moya','waku','yaru']) {
+      out.push(`【${CATS[key].label}】`);
+      if (groups[key].length === 0) out.push('  （なし）');
+      else groups[key].forEach(t => out.push(`  ・${t}`));
+      out.push('');
+    }
+    return out.join('\n').trimEnd();
+  }
+
+  copyBtn.addEventListener('click', async () => {
+    const text = output.textContent;
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast('コピーしました');
+    } catch (e) {
+      // fallback
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); showToast('コピーしました'); }
+      catch(_) { showToast('コピーできませんでした'); }
+      document.body.removeChild(ta);
+    }
+  });
+
+  clearAllBtn.addEventListener('click', () => {
+    if (!confirm('全部のバブルを消します。よろしいですか?')) return;
+    bubbles = [];
+    save();
+    updateHint();
+    modal.classList.remove('show');
+  });
+
+  let toastTimer;
+  function showToast(msg) {
+    toast.textContent = msg;
+    toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toast.classList.remove('show'), 1500);
+  }
+
+  // double-tap on a bubble to delete (only in sort mode)
+  let lastTap = { t: 0, b: null };
+  cv.addEventListener('touchend', (e) => {
+    if (!sortMode) return;
+    if (e.changedTouches.length !== 1) return;
+    const t = e.changedTouches[0];
+    const r = cv.getBoundingClientRect();
+    const p = { x: t.clientX - r.left, y: t.clientY - r.top };
+    const b = hitTest(p);
+    if (!b) { lastTap = { t: 0, b: null }; return; }
+    const now = Date.now();
+    if (lastTap.b === b && now - lastTap.t < 350) {
+      if (confirm(`「${b.text}」を削除しますか?`)) {
+        bubbles = bubbles.filter(x => x !== b);
+        save();
+        updateHint();
+      }
+      lastTap = { t: 0, b: null };
+    } else {
+      lastTap = { t: now, b };
+    }
+  });
+
+  // ── init ──
+  window.addEventListener('resize', resize);
+  window.addEventListener('orientationchange', () => setTimeout(resize, 200));
+  resize();
+  load();
+  updateHint();
+  requestAnimationFrame(step);
+})();
+</script>
+</body>
+</html>
